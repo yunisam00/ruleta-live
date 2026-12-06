@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Ruleta SplitCam</title>
+<style>
+  body {
+    margin: 0;
+    background-color: #00ff00; /* Fondo verde croma para transparencia */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    overflow: hidden;
+  }
+  .wheel-container {
+    position: relative;
+    width: 420px;
+    height: 420px;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+  }
+  .pointer {
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 18px solid transparent;
+    border-right: 18px solid transparent;
+    border-top: 35px solid #ff2a55;
+    z-index: 10;
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,0.4));
+  }
+  .controls {
+    position: fixed;
+    bottom: 15px;
+    left: 15px;
+    background: rgba(20, 20, 20, 0.85);
+    padding: 12px;
+    border-radius: 10px;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 220px;
+  }
+  button {
+    background: #ff2a55;
+    color: white;
+    border: none;
+    padding: 10px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover { background: #e02047; }
+  textarea {
+    width: 100%;
+    height: 80px;
+    border-radius: 5px;
+    border: none;
+    padding: 5px;
+    font-size: 13px;
+    box-sizing: border-box;
+    resize: none;
+  }
+  #winner {
+    margin-top: 15px;
+    background: rgba(0, 0, 0, 0.8);
+    color: #fff;
+    padding: 8px 20px;
+    border-radius: 20px;
+    font-size: 22px;
+    font-weight: bold;
+    min-height: 30px;
+    visibility: hidden;
+  }
+</style>
+</head>
+<body>
+
+<div class="wheel-container">
+  <div class="pointer"></div>
+  <canvas id="wheel" width="500" height="500"></canvas>
+</div>
+<div id="winner"></div>
+
+<!-- Panel de control en la esquina inferior izquierda -->
+<div class="controls">
+  <button id="spinBtn">GIRAR RULETA</button>
+  <textarea id="optionsInput" placeholder="Una opción por línea">Premio 1
+Reto
+Saludo
+Premio 2
+Canta algo
+Otra vez</textarea>
+  <button id="updateBtn" style="background:#333; font-size:13px;">Actualizar opciones</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  const spinBtn = document.getElementById('spinBtn');
+  const updateBtn = document.getElementById('updateBtn');
+  const optionsInput = document.getElementById('optionsInput');
+  const winnerDiv = document.getElementById('winner');
+
+  const colors = ['#FF595E', '#FFCA3A', '#8AC926', '#1982C4', '#6A4C93', '#FF924C'];
+  let options = [];
+  let currentAngle = 0;
+  let isSpinning = false;
+
+  function loadOptions() {
+    options = optionsInput.value.split('\n').map(o => o.trim()).filter(o => o !== '');
+    if (options.length === 0) options = ['Vacío'];
+    drawWheel();
+  }
+
+  function drawWheel() {
+    const numOptions = options.length;
+    const arcSize = (2 * Math.PI) / numOptions;
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    const radius = centerX - 10;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let i = 0; i < numOptions; i++) {
+      const angle = currentAngle + i * arcSize;
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, radius, angle, angle + arcSize);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Texto
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(angle + arcSize / 2);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(options[i], radius - 25, 8);
+      ctx.restore();
+    }
+  }
+
+  function spin() {
+    if (isSpinning) return;
+    isSpinning = true;
+    winnerDiv.style.visibility = 'hidden';
+
+    const spinTimeTotal = 4000; // 4 segundos
+    const startAngle = currentAngle;
+    const extraSpins = (Math.floor(Math.random() * 5) + 6) * 2 * Math.PI;
+    const randomOffset = Math.random() * 2 * Math.PI;
+    const targetRotation = extraSpins + randomOffset;
+    const startTime = performance.now();
+
+    function animate(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / spinTimeTotal, 1);
+      // Desaceleración suave (ease-out)
+      const easeOut = 1 - Math.pow(1 - progress, 4);
+      currentAngle = startAngle + targetRotation * easeOut;
+      drawWheel();
+
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      } else {
+        isSpinning = false;
+        determineWinner();
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+
+  function determineWinner() {
+    const numOptions = options.length;
+    const arcSize = (2 * Math.PI) / numOptions;
+    // El puntero está arriba (en -PI/2 o 1.5*PI)
+    const normalizedAngle = (1.5 * Math.PI - (currentAngle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const winningIndex = Math.floor(normalizedAngle / arcSize);
+    winnerDiv.textContent = '🎉 ' + options[winningIndex];
+    winnerDiv.style.visibility = 'visible';
+  }
+
+  spinBtn.addEventListener('click', spin);
+  updateBtn.addEventListener('click', loadOptions);
+  loadOptions();
+</script>
+</body>
+</html>
